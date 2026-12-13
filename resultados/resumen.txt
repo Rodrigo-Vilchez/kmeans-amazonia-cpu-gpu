@@ -1,0 +1,63 @@
+8 fechas, 42,536,592 pixeles, 12 hilos
+
+0) Ajuste de la GPU y referencia escalar
+   K=3   hilos GPU = 16384
+   K=5   hilos GPU = 8192
+   K=8   hilos GPU = 8192
+   K=12  hilos GPU = 8192
+   K=16  hilos GPU = 4096
+   K=3   secuencial escalar   181.4 ms
+   K=5   secuencial escalar   264.4 ms
+   K=8   secuencial escalar   329.4 ms
+   K=12  secuencial escalar   449.1 ms
+   K=16  secuencial escalar   650.4 ms
+
+1) Hilos (K=5, todos los pixeles)
+   p=1     132.8 ms  S= 1.06  E=1.06
+   p=2      67.1 ms  S= 2.10  E=1.05
+   p=4      50.6 ms  S= 2.79  E=0.70
+   p=6      36.4 ms  S= 3.88  E=0.65
+   p=8      32.4 ms  S= 4.36  E=0.55
+   p=10     33.3 ms  S= 4.24  E=0.42
+   p=12     29.5 ms  S= 4.79  E=0.40
+
+2) Numero de clases (todos los pixeles)
+   K=3   sec   121.9  cpu   26.8 (S= 4.6)  gpu    5.1 ms (S=23.7)
+   K=5   sec   141.0  cpu   29.5 (S= 4.8)  gpu    7.2 ms (S=19.5)
+   K=8   sec   142.7  cpu   33.9 (S= 4.2)  gpu   10.4 ms (S=13.8)
+   K=12  sec   151.6  cpu   38.5 (S= 3.9)  gpu   15.1 ms (S=10.0)
+   K=16  sec   172.1  cpu   45.0 (S= 3.8)  gpu   23.8 ms (S= 7.2)
+
+3) Calibracion del modelo t = h + N(a + bK)
+   cpu: h=0.081 ms  a=0.5894 ns  b=0.0289 ns
+   gpu: h=0.527 ms  a=0.0097 ns  b=0.0294 ns
+   delta=1.011 ms (rango 0.47 a 1.87)
+
+4) Validacion con casos nuevos
+   N=10,634,148 K=5: error modelo 18.0% | alfa mejor 0.875, modelo 0.777, adaptativo 0.780
+      modelo 2: error 31.9% | alfa 0.884 | 1.49 ms
+      ms: mejor 1.48  modelo 2.07  adaptativo 2.04  solo GPU 1.55
+   N=31,902,444 K=5: error modelo 14.0% | alfa mejor 0.875, modelo 0.808, adaptativo 0.837
+      modelo 2: error 16.5% | alfa 0.844 | 4.04 ms
+      ms: mejor 3.71  modelo 4.87  adaptativo 4.07  solo GPU 4.13
+   N=10,634,148 K=12: error modelo 19.0% | alfa mejor 0.775, modelo 0.688, adaptativo 0.748
+      modelo 2: error 21.9% | alfa 0.762 | 2.81 ms
+      ms: mejor 2.73  modelo 3.47  adaptativo 3.00  solo GPU 3.33
+   N=31,902,444 K=12: error modelo 15.1% | alfa mejor 0.775, modelo 0.710, adaptativo 0.758
+      modelo 2: error 14.1% | alfa 0.734 | 8.52 ms
+      ms: mejor 7.58  modelo 9.50  adaptativo 7.60  solo GPU 9.59
+
+5) Segmentacion completa de las 8 fechas (K=5)
+   secuencial    8.656 s  69 iteraciones
+   cpu           2.123 s  69 iteraciones
+   gpu           0.367 s  69 iteraciones
+   hibrida       0.398 s  69 iteraciones
+   Resultados identicos: True
+   2019: sin bosque  27.2%  (144.6 km2)
+   2020: sin bosque  27.6%  (146.7 km2)
+   2021: sin bosque  24.1%  (128.2 km2)
+   2022: sin bosque  25.6%  (135.9 km2)
+   2023: sin bosque  25.4%  (135.3 km2)
+   2024: sin bosque  28.0%  (149.0 km2)
+   2025: sin bosque  36.5%  (194.1 km2)
+   2026: sin bosque  40.3%  (214.1 km2)
