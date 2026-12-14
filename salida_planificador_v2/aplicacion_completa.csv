@@ -1,0 +1,5 @@
+version,modo_selector,alfa_selector,motivo_selector,tiempo_total_s,iteraciones,centroides_iguales,aceleracion_vs_gpu,ganancia_vs_gpu_pct
+secuencial,gpu,1.0,N fuera del rango calibrado; se abstiene del modo híbrido.,8.529208883999672,69,True,0.06687464203978476,-1395.3351068482498
+cpu,gpu,1.0,N fuera del rango calibrado; se abstiene del modo híbrido.,2.229176983000798,69,True,0.2558737127422717,-290.81779416991066
+gpu,gpu,1.0,N fuera del rango calibrado; se abstiene del modo híbrido.,0.5703877910000301,69,True,1.0,0.0
+selector,gpu,1.0,N fuera del rango calibrado; se abstiene del modo híbrido.,0.5493440769987501,69,True,1.038306982604143,3.6893696417283435

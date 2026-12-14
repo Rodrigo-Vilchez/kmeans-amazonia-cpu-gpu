@@ -1,0 +1,8 @@
+Fechas de calibración: (2019, 2020, 2021, 2022, 2023, 2024)
+Fechas reservadas para prueba: (2025, 2026)
+Rango N calibrado: 1993902-31902444 píxeles
+Ruido relativo robusto (MAD): 0.043798
+Factor de seguridad: 2.0 x ruido relativo
+Interferencia concurrente: c0=0.00121463023, cN=0.000715611446, cK=4.07249896e-05, escalaN=31902444
+cpu: h=7.19159345e-05, a=6.19686109e-10, b=2.91112808e-11
+gpu: h=0.000317511494, a=6.0961789e-11, b=3.03151914e-11
