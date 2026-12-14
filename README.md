@@ -1,9 +1,10 @@
-# Planificación adaptativa CPU-GPU para K-means inter-imagen
+# Optimización del kernel GPU para K-means inter-imagen
 
 Experimento de programación paralela sobre ocho imágenes Sentinel-2 (2019–2026)
-de La Pampa, Madre de Dios. La pregunta principal es cuándo conviene ejecutar
-K-means inter-imagen en CPU, GPU o de forma híbrida, y si un modelo de costo
-puede elegirlo de manera fiable en fechas que no participaron en la calibración.
+de La Pampa, Madre de Dios. El aporte principal es evaluar optimizaciones del
+kernel GPU para la asignación y reducción de K-means, y medir su efecto en el
+ajuste completo. Como análisis complementario se estudia cuándo conviene repartir
+el trabajo entre CPU y GPU mediante un modelo de costo.
 
 Proyecto del curso de Programación Paralela, Universidad Nacional de Ingeniería.
 Autor: Rodrigo Alonso Vilchez Tello. Profesor: Raul Huarote.
@@ -12,67 +13,85 @@ Autor: Rodrigo Alonso Vilchez Tello. Profesor: Raul Huarote.
 - Linux con GPU NVIDIA y controlador 580.65 o superior (CUDA 13)
 - Python 3.14
 
-## Ejecución del experimento principal
+## Resultado principal: optimización del kernel GPU
 
-El planificador usa 2019–2024 para calibrar y reserva 2025–2026 para validación.
-Cada tamaño de entrada se obtiene mediante muestreo reproducible y proporcional
-de las fechas disponibles; no toma prefijos de la serie cronológica. La búsqueda
-de reparto incluye todo el intervalo `alfa = 0..1`, desde CPU sola hasta GPU sola.
-La calibración cubre `K = 3, 5, 8, 12, 16`; la prueba reserva fechas completas.
-El modelo solo selecciona la opción híbrida si su mejora prevista supera dos
-veces la variabilidad robusta observada en las mediciones. Si el tamaño de
-entrada queda fuera del rango calibrado, se abstiene del híbrido y elige la
-mejor alternativa pura CPU/GPU según el modelo.
+`src/variantes_gpu.py` compara cuatro versiones del kernel en ocho imágenes
+(42 536 592 píxeles), con `K = 5, 12`, tres tamaños de lanzamiento y 15
+repeticiones por medición. La comparación controlada usa el mismo lanzamiento
+de 16 384 hilos para cada variante:
 
-El costo individual se ajusta como `T_d(N,K) = h_d + N(a_d + b_d K)`.
-Para el reparto híbrido se mide el sobrecosto a siete valores de alfa durante
-la calibración y se ajusta `I = alfa(1-alfa)(c0 + cN*N/Nmax + cK*K)`. El tiempo
-predicho es el máximo de los tiempos CPU/GPU escalados más `I`. En validación
-se prueba alfa en pasos de 0,025. La política decide por iteración;
-`aplicacion_completa.csv` contrasta esa decisión con el tiempo total de todas
-las iteraciones y el empaquetado/carga GPU.
+| Variante | K = 5 (ms) | K = 12 (ms) |
+|---|---:|---:|
+| V1: referencia, acumuladores de 64 bits | 25,53 | 65,80 |
+| V2: acumuladores de 32 bits | 7,23 | 24,60 |
+| V3: píxel RGB empaquetado | 7,09 | 24,37 |
+| V4: reducción atómica en GPU | 6,57 | 23,27 |
 
-Como comparación adicional, la validación evalúa retrospectivamente un piloto
-corto que compara CPU, GPU y tres repartos híbridos (`alfa = 0,5; 0,75; 0,9`)
-con el barrido completo. El piloto decide con una medición cronometrada por
-opción y usa la variabilidad robusta de calibración como margen de seguridad;
-su arrepentimiento se evalúa contra las medianas de las repeticiones completas.
-`validacion.csv` separa los resultados del modelo y del piloto, y registra el
-costo estimado de cinco calentamientos y cinco mediciones. Este costo se reporta
-por separado y no se resta del tiempo de `aplicacion_completa.csv`.
+Para `K = 5`, V4 redujo el tiempo por pasada de 25,53 a 6,57 ms (74,3 %; factor
+de aceleración 3,9×). La Tabla anterior mantiene constante el número de hilos;
+no se deben comparar variantes con distintos tamaños de lanzamiento como si
+el cambio proviniera únicamente del kernel.
+
+En el ajuste completo de `K = 5` sobre las ocho imágenes, la GPU tardó 0,558 s
+frente a 8,511 s en la versión secuencial (15,3×); CPU tardó 2,246 s. Las
+implementaciones completaron 69 iteraciones y obtuvieron centroides coincidentes
+dentro de una tolerancia absoluta de `10⁻³`.
+
+Para repetir el perfilado de kernels (requiere imágenes descargadas y GPU NVIDIA):
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python src/descargar.py
+python src/variantes_gpu.py
+```
+
+El script escribe sus nuevas mediciones en `salida/variantes_gpu.csv`. Los
+resultados tabulados arriba corresponden a `resultados/variantes_gpu.csv`;
+los tiempos dependen del equipo, el estado térmico y la configuración de energía.
+
+## Análisis complementario: selector CPU-GPU
+
+El planificador se conserva como experimento secundario, no como la mejora
+principal del trabajo. Usa 2019–2024 para calibración y reserva 2025–2026 para
+prueba temporal. Los tamaños de prueba se muestrean proporcionalmente por fecha;
+la búsqueda de reparto cubre `alfa = 0..1` en pasos de 0,025. El modelo de
+dispositivo se ajusta como `T_d(N,K) = h_d + N(a_d + b_d K)` y el sobrecosto de
+concurrencia como `I = alfa(1-alfa)(c0 + cN*N/Nmax + cK*K)`.
+
+En la corrida guardada en `salida_planificador_piloto/`, el arrepentimiento
+medio frente al mejor reparto medido fue 9,9 % para el selector del modelo y
+3,8 % para un piloto de cinco opciones simulado retrospectivamente. El piloto
+no fue una ejecución independiente en línea. El trabajo completo excede el
+rango de calibración: el selector se abstiene del modo híbrido y elige GPU.
+La fila del selector y la de GPU usan el mismo modo; su diferencia de 1,5 %
+en tres repeticiones no demuestra una mejora significativa.
+
+Para reproducir ese análisis (requiere las imágenes y GPU NVIDIA):
+
+```bash
 python src/planificador.py --reps 11 --output salida_planificador_piloto
 ```
 
-`--reps` controla las repeticiones por medición (mínimo 3). Para una ejecución
-preliminar se puede usar `--reps 3`; para resultados finales se recomienda 11 o
-más y repetir el experimento en otra sesión. `--seed` controla el muestreo;
-la inicialización k-means++ conserva la semilla 42 del experimento anterior.
+`--reps` controla las repeticiones por medición (mínimo 3). `--seed` controla
+el muestreo; la inicialización k-means++ conserva la semilla 42.
+`aplicacion_completa.csv` incluye inicialización y empaquetado/carga inicial
+a GPU, pero excluye lectura desde disco, compilación JIT y generación final
+del mapa de etiquetas.
 
-El script crea `salida_planificador/` con:
+El planificador genera los siguientes archivos:
 
 | Archivo | Contenido |
 |---|---|
-| `modelo.csv`, `modelo.txt`, `interferencia.csv` | Coeficientes, fechas de calibración y ruido medido |
-| `calibracion.csv`, `hibridos_calibracion.csv` | Tiempos CPU/GPU y mediciones híbridas usadas en el ajuste |
-| `curvas.csv` | Medianas e intervalo intercuartílico para cada reparto probado |
-| `validacion.csv` | Modelo y piloto frente al mejor reparto observado |
-| `aplicacion_completa.csv` | Tiempo total sobre las ocho fechas, verificación de centroides y comparación contra GPU |
-
-El tiempo de aplicación completa incluye inicialización de centroides y, para
-GPU/híbrido, empaquetado y carga inicial de píxeles. La descarga de imágenes,
-lectura desde disco y compilación inicial JIT no se incluyen en ese tiempo.
+| `modelo.csv`, `modelo.txt`, `interferencia.csv` | Coeficientes, fechas de calibración y ruido |
+| `calibracion.csv`, `hibridos_calibracion.csv` | Mediciones CPU/GPU e híbridas usadas en el ajuste |
+| `curvas.csv` | Medianas e intervalos para los repartos probados |
+| `validacion.csv` | Selector y piloto frente al barrido completo |
+| `aplicacion_completa.csv` | Tiempos totales y verificación de centroides |
 
 ## Reproducción de figuras anteriores
 
 `src/experimentos.py` y `src/figuras.py` regeneran los resultados y figuras del
 borrador anterior del artículo en `salida/`. La validación de reparto de ese
 script usa prefijos cronológicos y no es la validación independiente del nuevo
-experimento; no mezclar sus CSV con `salida_planificador/` ni usarlos para
+experimento; no mezclar sus CSV con `salida_planificador_piloto/` ni usarlos para
 sostener la nueva conclusión. `src/variantes_gpu.py` reproduce la comparación
 de kernels de GPU previamente registrada.
 
@@ -82,7 +101,7 @@ de kernels de GPU previamente registrada.
 | `src/kmeans.py` | Implementaciones del algoritmo |
 | `src/modelo_reparto.py` | Ajuste del modelo de costo y regla conservadora de selección |
 | `src/muestreo.py` | Muestreo reproducible por fecha |
-| `src/planificador.py` | Calibración, validación temporal y prueba de aplicación completa |
+| `src/planificador.py` | Experimento complementario: selector, calibración y validación temporal |
 | `src/experimentos.py` | Experimentos y figuras del borrador anterior |
 | `src/variantes_gpu.py` | Variantes del kernel de GPU |
 | `resultados/` | Mediciones usadas en el artículo |
@@ -94,27 +113,14 @@ de kernels de GPU previamente registrada.
 python -m unittest discover -s tests -v
 ```
 
-La aplicación de cobertura es exploratoria: K-means usa RGB y las clases no
+La clasificación de cobertura es exploratoria: K-means usa RGB y las clases no
 están validadas como categorías de bosque/minería. No interpretar la serie como
 una medición validada de deforestación.
 
-## Referencia del borrador anterior
+## Perfilado y clasificación exploratoria
 
-Estos son los resultados históricos del manuscrito anterior, no los resultados
-del nuevo planificador. Se conservan como línea base y deben reemplazarse por
-los valores medidos en `salida_planificador/` antes de actualizar el artículo.
-
-| Versión | Segmentación completa |
-|---|---|
-| Secuencial vectorizada | 8,66 s |
-| CPU, 12 hilos | 2,12 s |
-| GPU | 0,37 s |
-| Híbrida | 0,40 s |
-
-El área sin bosque pasó de 144,6 km² (2019) a 214,1 km² (2026). Es una clasificación por color
-sin validación de campo e incluye ríos, caminos, poblados y cultivos.
-
-`resultados/variantes_gpu.csv` se transcribió de la salida de consola de la corrida en modo balanceado.
-Los tiempos dependen del equipo y varían entre corridas.
-
-Contiene datos modificados de Copernicus Sentinel.
+`resultados/resumen.txt` conserva un perfilado anterior de escalabilidad. Las
+figuras de clasificación RGB son exploratorias y no tienen validación de campo;
+las clases no están validadas como categorías de bosque/minería, por lo que sus
+superficies no deben interpretarse como mediciones de deforestación. Los mapas
+incluyen datos modificados de Copernicus Sentinel.
